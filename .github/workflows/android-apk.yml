@@ -1,0 +1,79 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "client/public/single.html"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          yes | sdkmanager --licenses >/dev/null || true
+
+      - name: Create Capacitor wrapper
+        run: |
+          mkdir -p android-build/www
+          cp client/public/single.html android-build/www/index.html
+          cat > android-build/package.json <<'EOF'
+          {
+            "name": "ai-builder-app",
+            "private": true,
+            "scripts": {"android:add": "cap add android", "sync": "cap sync android"},
+            "dependencies": {"@capacitor/core": "latest", "@capacitor/android": "latest"},
+            "devDependencies": {"@capacitor/cli": "latest"}
+          }
+          EOF
+          cat > android-build/capacitor.config.ts <<'EOF'
+          import type { CapacitorConfig } from '@capacitor/cli';
+          const config: CapacitorConfig = {
+            appId: 'com.manus.aibuilder',
+            appName: 'AI Builder',
+            webDir: 'www',
+            bundledWebRuntime: false,
+          };
+          export default config;
+          EOF
+          cd android-build
+          npm install --no-audit --no-fund
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android-build/android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-builder-debug-apk
+          path: android-build/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
