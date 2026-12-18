@@ -52,7 +52,7 @@ jobs:
             "private": true,
             "scripts": {"android:add": "cap add android", "sync": "cap sync android"},
             "dependencies": {"@capacitor/core": "latest", "@capacitor/android": "latest"},
-            "devDependencies": {"@capacitor/cli": "latest"}
+            "devDependencies": {"@capacitor/cli": "latest", "typescript": "latest"}
           }
           EOF
           cat > android-build/capacitor.config.ts <<'EOF'
